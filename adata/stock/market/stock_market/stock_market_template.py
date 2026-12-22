@@ -5,6 +5,49 @@
 @time: 2023/3/29
 @log: change log
 """
+import pandas as pd
+
+from adata.common.utils.code_utils import get_exchange_by_stock_code
+
+
+def is_beijing_stock_code(stock_code):
+    """Return True when the 6-digit code belongs to the Beijing Stock Exchange."""
+    code = str(stock_code).strip()
+    try:
+        return get_exchange_by_stock_code(code) == 'BJ'
+    except Exception:
+        return code.startswith(('43', '81', '83', '87', '92', '4', '8'))
+
+
+def convert_market_current_units(result_df, convert_beijing=False):
+    """
+    Convert current-quote volume/amount to numbers and apply unit scaling.
+
+    pandas 3 infers text columns as StringDtype, so numeric values must be
+    written back into numeric columns rather than via .loc on string columns.
+    Shanghai/Shenzhen quotes use lots and 万元; Sina Beijing quotes are already
+    in shares and yuan. Tencent Beijing quotes still use lots and 万元.
+    """
+    if result_df is None or result_df.empty:
+        return result_df
+
+    volume = pd.to_numeric(result_df['volume'], errors='coerce')
+    amount = pd.to_numeric(result_df['amount'], errors='coerce').astype(float)
+    if convert_beijing:
+        scale_mask = pd.Series(True, index=result_df.index)
+    else:
+        scale_mask = ~result_df['stock_code'].map(is_beijing_stock_code).astype(bool)
+
+    volume = volume.astype(float)
+    volume.loc[scale_mask] = volume.loc[scale_mask] * 100
+    amount.loc[scale_mask] = amount.loc[scale_mask] * 10000
+
+    if volume.notna().all():
+        result_df['volume'] = volume.round().astype('int64')
+    else:
+        result_df['volume'] = volume
+    result_df['amount'] = amount
+    return result_df
 
 
 class StockMarketTemplate(object):
