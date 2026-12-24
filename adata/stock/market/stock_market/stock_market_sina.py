@@ -13,8 +13,9 @@ import pandas as pd
 from adata._logger import get_logger
 from adata.common.exception.handler import handler_null
 from adata.common.headers import sina_headers
-from adata.common.utils import requests, code_utils
-from adata.stock.market.stock_market.stock_market_template import StockMarketTemplate
+from adata.common.utils import requests
+from adata.stock.market.stock_market.stock_market_template import (
+    StockMarketTemplate, convert_market_current_units)
 
 logger = get_logger(__name__)
 
@@ -65,10 +66,6 @@ class StockMarketSina(StockMarketTemplate):
                     'volume': float(f[4]),
                     'amount': float(f[5])
                 }
-                # # 北京的单位是股和万元，如果代码是上证和深圳，那么成交量单位是股和万元
-                if code_utils.get_exchange_by_stock_code(code) in ['SH', 'SZ']:
-                    mk['volume'] = int(float(f[4]) * 100)
-                    mk['amount'] = float(f[5]) * 10000
                 data.append(mk)
             except (ValueError, IndexError, KeyError):
                 # 单条行情格式异常时跳过，不影响其余股票；开启 adata 日志后可追溯
@@ -76,7 +73,8 @@ class StockMarketSina(StockMarketTemplate):
 
         # 4. 封装数据
         result_df = pd.DataFrame(data=data, columns=self._MARKET_CURRENT_COLUMNS)
-        return result_df
+        # 沪深：手、万元；北交所（含 92 开头）：股、元。
+        return convert_market_current_units(result_df, convert_beijing=False)
 
 
 if __name__ == '__main__':

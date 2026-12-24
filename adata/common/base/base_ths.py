@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from py_mini_racer import py_mini_racer
 
 from adata.common import requests
+from adata.common.exception.exception_msg import THS_IP_LIMIT_RES
 from adata.common.headers import ths_headers
 from adata.common.utils import cookie
 from adata.common.utils.cookie import get_file_content_ths
@@ -40,6 +41,9 @@ class BaseThs(object):
             res = requests.request('get', api_url, headers=headers, proxies={})
             text = res.text
             if code in text:
+                break
+            # 触发同花顺 IP 限流时立即结束，不再重试放大请求量
+            if THS_IP_LIMIT_RES in text:
                 break
             time.sleep(2)
         return text

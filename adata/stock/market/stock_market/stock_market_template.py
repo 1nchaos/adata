@@ -5,10 +5,48 @@
 @time: 2023/3/29
 @log: change log
 """
-
 import pandas as pd
 
 from adata.common.utils.code_utils import get_exchange_by_stock_code
+
+
+def is_beijing_stock_code(stock_code):
+    """判断股票代码是否属于北交所（含 43/81/83/87/92 等未收录前缀的兜底）。"""
+    code = str(stock_code).strip()
+    try:
+        return get_exchange_by_stock_code(code) == 'BJ'
+    except KeyError:
+        return code.startswith(('43', '81', '83', '87', '92'))
+
+
+def convert_market_current_units(result_df, convert_beijing=False):
+    """
+    将最新行情的成交量、成交额转为数值并统一单位。
+
+    pandas 3 会把文本列推断为 StringDtype，不能通过 .loc 向文本列写入数值，
+    因此这里先把列转为数值列再回写。
+    沪深行情单位为手、万元；新浪北交所行情已是股、元，腾讯北交所仍为手、万元。
+    """
+    if result_df is None or result_df.empty:
+        return result_df
+
+    volume = pd.to_numeric(result_df['volume'], errors='coerce')
+    amount = pd.to_numeric(result_df['amount'], errors='coerce').astype(float)
+    if convert_beijing:
+        scale_mask = pd.Series(True, index=result_df.index)
+    else:
+        scale_mask = ~result_df['stock_code'].map(is_beijing_stock_code).astype(bool)
+
+    volume = volume.astype(float)
+    volume.loc[scale_mask] = volume.loc[scale_mask] * 100
+    amount.loc[scale_mask] = amount.loc[scale_mask] * 10000
+
+    if volume.notna().all():
+        result_df['volume'] = volume.round().astype('int64')
+    else:
+        result_df['volume'] = volume
+    result_df['amount'] = amount
+    return result_df
 
 
 class StockMarketTemplate(object):

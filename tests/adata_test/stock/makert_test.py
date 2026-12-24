@@ -57,7 +57,7 @@ class MarketTestCase(unittest.TestCase):
 
     def test_list_market_current(self):
         print("开始测试：list_market_current")
-        df = adata.stock.market.list_market_current(code_list=['000001', '000795'])
+        df = adata.stock.market.list_market_current(code_list=['000001', '600519', '000795', '872925'])
         print(df)
         self.assertEqual(True, len(df) > 2)
 
