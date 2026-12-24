@@ -109,6 +109,146 @@ class ETFMarketThs(BaseThs, ETFMarketTemplate):
         result_df.replace(np.nan, None, inplace=True)
         return result_df[self._MARKET_ETF_MIN_COLUMNS]
 
+    @staticmethod
+    def _parse_ths_json(text):
+        """解析同花顺 jsonp 文本，失败时返回 None。"""
+        if not text or '{' not in text:
+            return None
+        try:
+            return json.loads(text[text.index('{'):-1])
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return None
+
+    @staticmethod
+    def _to_float(value):
+        """将行情字段转为 float，空值或非法值返回 None。"""
+        if value is None:
+            return None
+        if isinstance(value, str):
+            value = value.strip()
+            if value in ('', '--', 'None', 'null'):
+                return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        if pd.isna(number):
+            return None
+        return number
+
+    @classmethod
+    def _to_positive_float(cls, value):
+        """昨收等必须为正数的字段。"""
+        number = cls._to_float(value)
+        if number is None or number <= 0:
+            return None
+        return number
+
+    @staticmethod
+    def _period_start_yyyymmdd(trade_date, k_type):
+        """当前K线周期起始日，用于从历史K线中定位上一周期收盘价。"""
+        date_text = str(trade_date).replace('-', '')
+        dt = pd.to_datetime(date_text, format='%Y%m%d')
+        try:
+            k_type = int(k_type)
+        except (TypeError, ValueError):
+            k_type = 1
+        if k_type == 2:
+            dt = dt - pd.Timedelta(days=int(dt.weekday()))
+        elif k_type == 3:
+            dt = dt.replace(day=1)
+        return dt.strftime('%Y%m%d')
+
+    def _get_text_or_none(self, api_url, fund_code):
+        """辅助行情请求失败时返回 None，避免拖垮当前行情主流程。"""
+        try:
+            text = self._get_text(api_url, fund_code)
+        except Exception:
+            return None
+        if not text or THS_IP_LIMIT_RES in text:
+            return None
+        return text
+
+    def _get_etf_pre_close_from_realhead(self, fund_code):
+        """
+        同花顺实时盘口昨收。
+        realhead 字段 6 为昨收，除权除息日会使用调整后的昨收。
+        """
+        api_url = f"http://d.10jqka.com.cn/v6/realhead/hs_{fund_code}/last.js"
+        data = self._parse_ths_json(self._get_text_or_none(api_url, fund_code))
+        if not data:
+            return None
+        items = data.get('items') or {}
+        return self._to_positive_float(items.get('6'))
+
+    def _get_etf_pre_close_from_min(self, fund_code):
+        """分时接口 pre 字段为昨收，作为日行情兜底。"""
+        api_url = f"http://d.10jqka.com.cn/v6/time/hs_{fund_code}/last.js"
+        data = self._parse_ths_json(self._get_text_or_none(api_url, fund_code))
+        if not data:
+            return None
+        quote = data.get(f"hs_{fund_code}") or {}
+        return self._to_positive_float(quote.get('pre'))
+
+    def _get_etf_pre_close_from_kline(self, fund_code, k_type, trade_date):
+        """
+        从前复权K线取上一周期收盘价。
+        last5.js 不一定包含当前周期，因此按周期起始日筛选，而不是简单取倒数第二根。
+        """
+        try:
+            k_type = int(k_type)
+        except (TypeError, ValueError):
+            k_type = 1
+        api_url = f"http://d.10jqka.com.cn/v6/line/hs_{fund_code}/{k_type - 1}1/last5.js"
+        data = self._parse_ths_json(self._get_text_or_none(api_url, fund_code))
+        if not data or not data.get('data'):
+            return None
+        try:
+            period_start = self._period_start_yyyymmdd(trade_date, k_type)
+        except (TypeError, ValueError):
+            return None
+        pre_close = None
+        for bar in str(data.get('data')).split(';'):
+            parts = str(bar).split(',')
+            if len(parts) < 5:
+                continue
+            if parts[0] and parts[0] < period_start:
+                pre_close = parts[4]
+        return self._to_positive_float(pre_close)
+
+    def _resolve_etf_pre_close(self, fund_code, k_type, trade_date):
+        """
+        获取计算涨跌所需的前收盘价。
+        日行情优先官方昨收；周/月行情使用上一周期前复权收盘价。
+        """
+        try:
+            k_type = int(k_type)
+        except (TypeError, ValueError):
+            k_type = 1
+        if k_type == 1:
+            pre_close = self._get_etf_pre_close_from_realhead(fund_code)
+            if pre_close:
+                return pre_close
+            pre_close = self._get_etf_pre_close_from_min(fund_code)
+            if pre_close:
+                return pre_close
+        return self._get_etf_pre_close_from_kline(fund_code, k_type, trade_date)
+
+    def _fill_etf_current_change(self, result_df, fund_code, k_type):
+        """根据当前价和前收盘价填充涨跌额、涨跌幅；无法计算时保持 None。"""
+        result_df['change'] = None
+        result_df['change_pct'] = None
+        if result_df.empty:
+            return result_df
+        price = self._to_float(result_df.iloc[0]['price'])
+        pre_close = self._resolve_etf_pre_close(fund_code, k_type, result_df.iloc[0]['trade_date'])
+        if price is None or pre_close is None:
+            return result_df
+        change = price - pre_close
+        result_df['change'] = round(change, 3)
+        result_df['change_pct'] = round(change / pre_close * 100, 3)
+        return result_df
+
     def get_market_etf_current_ths(self, fund_code: str = '512880', k_type: int = 1):
         """
         获取同花顺当前的概念行情
@@ -120,7 +260,7 @@ class ETFMarketThs(BaseThs, ETFMarketTemplate):
 
         :param fund_code: ETF代码
         :param k_type: k线类型：1.日；2.周；3.月 默认：1 日k
-        :return: k线行情数据 [ETF代码,交易时间，交易日期，开，高，低，当前价格,成交量，成交额]
+        :return: k线行情数据 [ETF代码,交易时间，交易日期，开，高，低，当前价格,成交量，成交额,涨跌额,涨跌幅]
         ;20230419,958.901,981.118,958.449,961.107,521143220,20442229000.000,存储芯片
         k:   1,      7,      8,       9,      11,      13,         19,        name
         成交量：股 820953530  821万手
@@ -145,8 +285,7 @@ class ETFMarketThs(BaseThs, ETFMarketTemplate):
         result_df = result_df[columns]
         result_df['fund_code'] = fund_code
         result_df['trade_date'] = pd.to_datetime(result_df['trade_date'], format='%Y%m%d').dt.strftime('%Y-%m-%d')
-        result_df['change'] = None
-        result_df['change_pct'] = None
+        result_df = self._fill_etf_current_change(result_df, fund_code, k_type)
         return result_df[self._MARKET_ETF_CURRENT_COLUMNS]
 
 
