@@ -12,7 +12,8 @@ from adata.common.exception.handler import handler_null
 
 from adata.common import requests
 from adata.common.utils.code_utils import get_exchange_by_stock_code
-from adata.stock.market.stock_market.stock_market_template import StockMarketTemplate
+from adata.stock.market.stock_market.stock_market_template import (
+    StockMarketTemplate, convert_market_current_units)
 
 
 class StockMarketQQ(StockMarketTemplate):
@@ -43,23 +44,22 @@ class StockMarketQQ(StockMarketTemplate):
             return pd.DataFrame(data=[], columns=self._MARKET_CURRENT_COLUMNS)
         # 3.解析数据
 
-        # 正常解析数据 v_s_sz000936="51~华西股份~000936~12.60~1.15~10.04~69137~8711~~111.64~GP-A";
+        # 正常解析数据 v_s_sz000936="51~华西股份~000936~12.60~1.15~10.04~69137~8711~~111.64~GP-A~";
+        # 字段数至少为 8 即可取出简称到成交额；沪深末尾可能多一个空字段。
         data_list = res.text.split(';')
         data = []
         for data_str in data_list:
             if len(data_str) < 8:
                 continue
-            code = data_str.split('~')
-            if len(code) == 11:
-                data.append(code[1:8])
+            fields = data_str.split('~')
+            if len(fields) >= 8 and str(fields[2]).strip():
+                data.append(fields[1:8])
 
         # 4. 封装数据
         data_columns = ['short_name', 'stock_code', 'price', 'change', 'change_pct', 'volume', 'amount']
         result_df = pd.DataFrame(data=data, columns=data_columns)
-        # 单位：手，万元
-        mask = result_df['stock_code'].str.startswith(('0', '3', '6', '9'))
-        result_df.loc[mask, 'volume'] = result_df['volume'].astype(int) * 100
-        result_df.loc[mask, 'amount'] = result_df['amount'].astype(float) * 10000
+        # 腾讯简要行情成交量单位为手、成交额单位为万元，北交所同样需要换算。
+        result_df = convert_market_current_units(result_df, convert_beijing=True)
         return result_df[self._MARKET_CURRENT_COLUMNS]
 
     @handler_null

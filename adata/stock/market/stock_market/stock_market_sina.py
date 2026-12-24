@@ -13,7 +13,8 @@ from adata.common.exception.handler import handler_null
 
 from adata.common.headers import sina_headers
 from adata.common.utils import requests, code_utils
-from adata.stock.market.stock_market.stock_market_template import StockMarketTemplate
+from adata.stock.market.stock_market.stock_market_template import (
+    StockMarketTemplate, convert_market_current_units)
 
 
 class StockMarketSina(StockMarketTemplate):
@@ -59,11 +60,8 @@ class StockMarketSina(StockMarketTemplate):
 
         # 4. 封装数据
         result_df = pd.DataFrame(data=data, columns=self._MARKET_CURRENT_COLUMNS)
-        # 北京的单位是股和万元
-        mask = result_df['stock_code'].str.startswith(('0', '3', '6', '9'))
-        result_df.loc[mask, 'volume'] = result_df['volume'].astype(int) * 100
-        result_df.loc[mask, 'amount'] = result_df['amount'].astype(float) * 10000
-        return result_df
+        # 沪深：手、万元；北交所（含 92 开头）：股、元。
+        return convert_market_current_units(result_df, convert_beijing=False)
 
 
 if __name__ == '__main__':
