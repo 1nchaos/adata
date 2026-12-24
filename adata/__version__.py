@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-VERSION = (2, 9, 5)
+VERSION = (2, 9, 6)
 PRERELEASE = None  # alpha, beta or rc
 REVISION = None
 
