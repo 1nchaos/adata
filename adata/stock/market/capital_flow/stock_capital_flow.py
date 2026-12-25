@@ -29,7 +29,10 @@ class StockCapitalFlow(object):
         :param stock_code: 股票代码
         :return: 当日分钟资金流向
         """
-        return self.east_capital_flow.get_capital_flow_min(stock_code)
+        df = self.east_capital_flow.get_capital_flow_min(stock_code)
+        if df.empty:
+            df = self.baidu_capital_flow.get_capital_flow_min(stock_code)
+        return df
 
     def get_capital_flow(self, stock_code: str = '000001', start_date=None, end_date=None):
         """
@@ -40,7 +43,10 @@ class StockCapitalFlow(object):
         :param stock_code: 股票代码
         :return: 资金流向-日度
         """
-        return self.east_capital_flow.get_capital_flow(stock_code, start_date=start_date, end_date=end_date)
+        df = self.east_capital_flow.get_capital_flow(stock_code, start_date=start_date, end_date=end_date)
+        if df.empty:
+            df = self.baidu_capital_flow.get_capital_flow(stock_code, start_date=start_date, end_date=end_date)
+        return df
 
 
 if __name__ == '__main__':

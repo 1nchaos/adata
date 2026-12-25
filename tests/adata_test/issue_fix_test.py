@@ -14,16 +14,21 @@ import requests
 from adata.common.headers import baidu_headers
 from adata.common.utils.code_utils import get_east_market_id
 from adata.common.utils.sunrequests import SunRequests
+from adata.fund.info.fund_info import FundInfo
 from adata.stock.info.stock_code import StockCode
+from adata.stock.market.capital_flow.stock_capital_flow import StockCapitalFlow
 from adata.stock.market.concepth_market.concept_market_ths import ConceptMarketThs
+from adata.stock.market.stock_dividend import StockDividend
+from adata.stock.market.stock_market.stock_market_baidu import StockMarketBaiDu
 
 
 class _FakeResponse(object):
     """模拟 requests.Response"""
 
-    def __init__(self, status_code=200, payload=None):
+    def __init__(self, status_code=200, payload=None, text=""):
         self.status_code = status_code
         self._payload = payload
+        self.text = text
 
     def json(self):
         return self._payload
@@ -47,6 +52,15 @@ class SunRequestsTest(unittest.TestCase):
             with self.assertRaises(requests.exceptions.ConnectionError):
                 sun.request(url="http://example.com", times=3, retry_wait_time=0)
         self.assertEqual(req_mock.call_count, 3)
+
+    def test_no_retry_on_too_many_redirects(self):
+        """确定性异常（重定向死循环）直接抛出，不重复请求"""
+        sun = SunRequests()
+        err = requests.exceptions.TooManyRedirects("Exceeded 30 redirects")
+        with mock.patch("adata.common.utils.sunrequests.requests.request", side_effect=err) as req_mock:
+            with self.assertRaises(requests.exceptions.TooManyRedirects):
+                sun.request(url="http://example.com", times=3, retry_wait_time=0)
+        self.assertEqual(req_mock.call_count, 1)
 
 
 class EastMarketIdTest(unittest.TestCase):
@@ -107,6 +121,76 @@ class BaiduHeadersTest(unittest.TestCase):
     def test_no_hardcoded_cookie(self):
         self.assertNotIn("Cookie", baidu_headers.json_headers)
         self.assertNotIn("Cookie", baidu_headers.text_headers)
+
+    def test_no_hardcoded_host(self):
+        """手动写死 Host 会在 301 跨域名重定向时导致死循环"""
+        self.assertNotIn("Host", baidu_headers.json_headers)
+        self.assertNotIn("Host", baidu_headers.text_headers)
+
+
+class StockDividendTest(unittest.TestCase):
+    """分红接口非 200 时返回带列空表"""
+
+    def test_non_200_returns_empty_with_columns(self):
+        with mock.patch("adata.stock.market.stock_dividend.requests.request",
+                        return_value=_FakeResponse(status_code=403, text="")):
+            df = StockDividend().get_dividend(stock_code="000001")
+        self.assertTrue(df.empty)
+        self.assertEqual(["report_date", "dividend_plan", "ex_dividend_date"], list(df.columns))
+
+
+class NewSubEastTest(unittest.TestCase):
+    """#157 东财新股翻页：某页返回空数据后应立即结束，不能空转到 200 页"""
+
+    def test_stop_on_empty_page(self):
+        first_page = {"result": {"data": [{
+            "SECURITY_CODE": "301999", "SECURITY_NAME": "测试新股",
+            "TRADE_MARKET": "深圳证券交易所", "LISTING_DATE": "2025-01-01",
+        }]}}
+        empty_page = {"result": {"data": []}}
+        side_effect = [_FakeResponse(payload=first_page), _FakeResponse(payload=empty_page)]
+        with mock.patch("adata.stock.info.stock_code.requests.request", side_effect=side_effect) as req_mock:
+            df = StockCode()._StockCode__new_sub_east(wait_time=0)
+        self.assertEqual(2, req_mock.call_count)
+        self.assertEqual(["301999"], df["stock_code"].tolist())
+
+
+class FundInfoTest(unittest.TestCase):
+    """ETF 列表请求异常时返回带列空表，不向调用方抛异常"""
+
+    def test_connection_error_returns_empty_df(self):
+        err = requests.exceptions.ConnectionError("RemoteDisconnected")
+        with mock.patch("adata.fund.info.fund_info.requests.request", side_effect=err):
+            df = FundInfo().all_etf_exchange_traded_info(wait_time=0)
+        self.assertTrue(df.empty)
+        self.assertEqual(["fund_code", "short_name", "net_value"], list(df.columns))
+
+
+class CapitalFlowFallbackTest(unittest.TestCase):
+    """资金流门面：东财返回空时降级到百度"""
+
+    def test_fallback_to_baidu(self):
+        empty = pd.DataFrame(data=[], columns=["stock_code", "trade_time"])
+        baidu_df = pd.DataFrame(data=[{"stock_code": "000001"}])
+        flow = StockCapitalFlow()
+        with mock.patch.object(flow.east_capital_flow, "get_capital_flow_min", return_value=empty), \
+                mock.patch.object(flow.baidu_capital_flow, "get_capital_flow_min",
+                                  return_value=baidu_df) as baidu_mock:
+            df = flow.get_capital_flow_min(stock_code="000001")
+        self.assertEqual(1, baidu_mock.call_count)
+        self.assertEqual(1, len(df))
+
+
+class StockMarketBaiduBarTest(unittest.TestCase):
+    """百度分时成交缺少 detailinfos 时返回带列空表"""
+
+    def test_missing_detailinfos_returns_empty(self):
+        payload = {"ResultCode": "0", "Result": {"basicinfos": {"name": "平安银行"}}}
+        with mock.patch("adata.stock.market.stock_market.stock_market_baidu.requests.request",
+                        return_value=_FakeResponse(payload=payload)):
+            df = StockMarketBaiDu().get_market_bar(stock_code="000001")
+        self.assertTrue(df.empty)
+        self.assertEqual(["stock_code", "trade_time", "price", "volume", "bs_type"], list(df.columns))
 
 
 if __name__ == "__main__":

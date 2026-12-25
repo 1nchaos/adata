@@ -87,5 +87,32 @@
 
 1. **issue 回复模板**：对第三节的数据源风控类 issue，统一说明“第三方数据源 IP 限流，需降低频率/配置代理”，可附 `adata.proxy()` 示例。
 2. **代理文档**：补充 `docs/` 代理使用说明，减少 #131/#168/#174 类重复提问。
-3. **依赖收口**：下个版本考虑将 `setup.py` 依赖由 `py_mini_racer>=0.6.0` 切换为 `mini-racer>=0.12.0`，同步清理 `requirements.txt` 中并存的两个包（先确认 Python 3.6/3.7 兼容策略）。
+3. **依赖收口（已完成）**：`requirements.txt` 与 `setup.py` 已改为按 Python 版本互斥依赖：3.8+ 使用 `mini-racer>=0.12.0`，3.6/3.7 使用 `py_mini_racer>=0.6.0`，避免两包同装互相覆盖；`AGENTS.md` 安装命令已同步。
 4. **数据源回归**：本次 #158/#173/#185(3) 的修复需在可访问外网的机器/代理环境跑一次真实接口回归。
+
+---
+
+## 七、回归测试与二次修复（2026-12-25）
+
+对 `tests/adata_test/` 全部 79 个用例逐用例执行（subprocess + 45s 超时，避开了同花顺 MiniRacer 阻塞导致整体卡死）：
+
+- 首次回归：OK 57 / FAIL 7 / ERROR 6 / TIMEOUT 9。
+- 二次修复后：OK 62 / FAIL 13 / TIMEOUT 10 / ERROR 1（新增离线单测 7 个；ERROR 由 6 降至 1。失败项数量的变化主要来自东财 `push2` 系接口本轮被临时限流导致的波动，如 `test_get_flow_min`、`test_get_market_index_current` 从 OK 变为 FAIL）。
+
+### 本轮已修复
+
+| 问题 | 根因 | 修复 |
+|---|---|---|
+| `dividend_test` 报 `TooManyRedirects` | `baidu_headers` 写死 `Host: gushitong.baidu.com`，`opendata` 301 跳转到 `finance.baidu.com` 后旧 Host 仍被携带，形成无限 301 | 移除 `baidu_headers` 手动 `Host`；`SunRequests` 对 `TooManyRedirects` 等确定性异常不再重试直接抛出；`get_dividend` 加 `@handler_null`、非 200 返回带列空表。已联网验证 `000001` 返回 29 行，用例通过 |
+| `all_code` 耗时过长/空转 | `stock_code.__new_sub_east` 翻页用 `if not data: break`（累计结果）判断空页，后续页为空时仍会请求满 200 页 | 改为 `if not res_data: break`；东财/新浪排名空结果返回带列空表；去掉 `reset_index(inplace=True)` 的 pandas 3 废弃用法；离线单测覆盖 |
+| 依赖冲突 #122/#165 | `py_mini_racer` 与 `mini-racer` 同装会写入同一 `py_mini_racer` 目录互相覆盖 | `requirements.txt`、`setup.py` 改为按 Python 版本互斥依赖（3.8+ 用 `mini-racer>=0.12.0`，3.6/3.7 用 `py_mini_racer>=0.6.0`），`AGENTS.md` 同步 |
+| `fund_info` 两个问题 | `decode('unicode escape')` 拼写错误；东财异常直接外抛 | 改为 `unicode_escape`；东财 ETF 列表异常时返回带列空表并记 warning |
+| 东财异常直接外抛（资金流/指数列表/概念成分/概念资金流） | 实现层未捕获异常，违反“一律返回 DataFrame”契约，且门面降级链用 `.empty` 判断无法生效 | 捕获异常记 warning 返回带列空表；`StockCapitalFlow` 门面在东财为空时降级百度（双方列常量一致），百度实现加 `@handler_null` |
+| 百度分时成交 KeyError `detailinfos` | 非交易日等场景 `Result` 非空但没有 `detailinfos` | 缺失时返回带列空表，使腾讯降级正常生效，不再刷异常日志 |
+
+### 仍无法修复（外部数据源/环境）
+
+- 东财 `push2/push2his` 系接口本机被限流（`RemoteDisconnected`）：`makert_test` 的 5 个 `get_market*`、`capital_flow`、`all_index_code`、`concept_constituent_east`、`fund`、`market_index_current` 均返回带列空表，测试断言失败属于外源问题。`get_market` 东财失败后未降级百度：百度 `get_market` 返回列（`_MARKET_COLUMNS`，无 `stock_code`/`trade_date`）与东财列不一致，直接接入会破坏返回列契约，待评估。
+- `info_test.test_get_concept_east(000002)` 东财当前仅返回 6 条概念（断言 > 6），属数据变化，未放宽断言。
+- 同花顺相关 TIMEOUT（含 `market_concept`、`market_index_min`、`stock_lifting_last_month`、ETF 行情）：`MiniRacer` 初始化在沙箱环境下被禁止 loopback TCP，卡在 `socketpair` 的 `accept()`，与项目代码无关，真实环境待验证。
+- `all_code` 单跑实测约 71s（新浪 46s + 新股列表 14s，`wait_time` 限速所致），超过回归 runner 的 45s 超时；去掉超时后用例通过（5590 条）。

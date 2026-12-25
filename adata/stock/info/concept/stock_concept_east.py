@@ -13,10 +13,13 @@ https://datacenter.eastmoney.com/securities/api/data/v1/get?reportName=RPT_F10_C
 
 import pandas as pd
 
+from adata._logger import get_logger
 from adata.common import requests
 from adata.common.utils.code_utils import compile_exchange_by_stock_code
 from adata.stock.info.cache import get_all_concept_code_east_csv_path
 from adata.stock.info.concept.stock_concept_template import StockConceptTemplate
+
+logger = get_logger(__name__)
 
 
 class StockConceptEast(StockConceptTemplate):
@@ -67,17 +70,21 @@ class StockConceptEast(StockConceptTemplate):
         """
         curr_page = 1
         data = []
-        while curr_page < 100:
-            url = f"https://push2.eastmoney.com/api/qt/clist/get" \
-                  f"?fid=f62&po=1&pz=200&pn={curr_page}&np=1&fltt=2&invt=2&fs=b:{concept_code}&fields=f12,f14"
-            res_json = requests.request('get', url, headers={}, proxies={}, wait_time=wait_time).json()
-            res_data = res_json['data']
-            if not res_data:
-                break
-            res_data = res_data['diff']
-            for _ in res_data:
-                data.append({'stock_code': _['f12'], 'short_name': _['f14']})
-            curr_page += 1
+        try:
+            while curr_page < 100:
+                url = f"https://push2.eastmoney.com/api/qt/clist/get" \
+                      f"?fid=f62&po=1&pz=200&pn={curr_page}&np=1&fltt=2&invt=2&fs=b:{concept_code}&fields=f12,f14"
+                res_json = requests.request('get', url, headers={}, proxies={}, wait_time=wait_time).json()
+                res_data = res_json['data']
+                if not res_data:
+                    break
+                res_data = res_data['diff']
+                for _ in res_data:
+                    data.append({'stock_code': _['f12'], 'short_name': _['f14']})
+                curr_page += 1
+        except Exception as e:  # pylint: disable=broad-except
+            # 数据源限流/断开时退化为空表，避免公开接口直接抛异常
+            logger.warning("东方财富概念成分获取异常：%s", e)
         result_df = pd.DataFrame(data=data, columns=self._CONCEPT_CONSTITUENT_COLUMNS)
         return result_df
 

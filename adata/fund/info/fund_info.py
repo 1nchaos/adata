@@ -13,9 +13,12 @@ import math
 
 import pandas as pd
 
+from adata._logger import get_logger
 from adata.common import requests
 from adata.common.base.base_ths import BaseThs
 from adata.common.exception.exception_msg import THS_IP_LIMIT_RES, THS_IP_LIMIT_MSG
+
+logger = get_logger(__name__)
 
 
 class FundInfo(BaseThs):
@@ -62,7 +65,7 @@ class FundInfo(BaseThs):
             # 2. 判断请求是否成功
             if res.status_code != 200:
                 continue
-            text = res.text.encode('utf-8').decode('unicode escape')
+            text = res.text.encode('utf-8').decode('unicode_escape')
             if THS_IP_LIMIT_RES in text:
                 return Exception(THS_IP_LIMIT_MSG)
             if 'ETF(场内)' not in text:
@@ -96,19 +99,24 @@ class FundInfo(BaseThs):
         """
         curr_page = 1
         data = []
-        while curr_page < 50:
-            url = f"http://68.push2.eastmoney.com/api/qt/clist/get?cb=jQuery1124047482019788167995_1690884441114" \
-                  f"&pn={curr_page}&pz=50&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&wbp2u=|0|0|0|web" \
-                  f"&fid=f3&fs=b:MK0021,b:MK0022,b:MK0023,b:MK0024&fields=f12,f14,f2&_=1690884441121"
-            text = requests.request('get', url, headers={}, proxies={}, wait_time=wait_time).text
-            res_json = json.loads(text[text.index('{'):-2])
-            res_data = res_json['data']
-            if not res_data:
-                break
-            res_data = res_data['diff']
-            for _ in res_data:
-                data.append({'fund_code': _['f12'], 'short_name': _['f14'], 'net_value': _['f2']})
-            curr_page += 1
+        try:
+            while curr_page < 50:
+                url = f"http://68.push2.eastmoney.com/api/qt/clist/get?cb=jQuery1124047482019788167995_1690884441114" \
+                      f"&pn={curr_page}&pz=50&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2" \
+                      f"&wbp2u=|0|0|0|web&fid=f3&fs=b:MK0021,b:MK0022,b:MK0023,b:MK0024&fields=f12,f14,f2" \
+                      f"&_=1690884441121"
+                text = requests.request('get', url, headers={}, proxies={}, wait_time=wait_time).text
+                res_json = json.loads(text[text.index('{'):-2])
+                res_data = res_json['data']
+                if not res_data:
+                    break
+                res_data = res_data['diff']
+                for _ in res_data:
+                    data.append({'fund_code': _['f12'], 'short_name': _['f14'], 'net_value': _['f2']})
+                curr_page += 1
+        except Exception as e:  # pylint: disable=broad-except
+            # 数据源限流/断开时退化为空表，避免公开接口直接抛异常
+            logger.warning("东方财富 ETF 列表获取异常，已返回空结果：%s", e)
         result_df = pd.DataFrame(data=data, columns=self.__ETF_INFO_COLUMNS)
         return result_df
 

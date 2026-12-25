@@ -21,6 +21,15 @@ DEFAULT_TIMEOUT = 15
 """默认单次请求超时时间（秒）：避免数据源无响应时调用方被无限阻塞"""
 _PROXY_FETCH_TIMEOUT = 5
 """获取代理 ip 的超时时间（秒）"""
+_NON_RETRYABLE_EXCEPTIONS = (
+    requests.exceptions.TooManyRedirects,
+    requests.exceptions.InvalidURL,
+    requests.exceptions.InvalidSchema,
+    requests.exceptions.MissingSchema,
+    requests.exceptions.InvalidHeader,
+    requests.exceptions.URLRequired,
+)
+"""确定性请求异常：重试不会改变结果（如重定向死循环、URL/请求头非法），应直接抛出"""
 
 
 class SunProxy(object):
@@ -84,6 +93,10 @@ class SunRequests(object):
             try:
                 res = requests.request(method=method, url=url, proxies=proxies, timeout=timeout, **kwargs)
             except requests.exceptions.RequestException as e:
+                # 确定性异常重试结果不变，直接抛出，避免无意义等待（如提升重定向上限仍会循环 30 次）
+                if isinstance(e, _NON_RETRYABLE_EXCEPTIONS):
+                    logger.warning("请求异常且不可重试，直接抛出，error=%s，url=%s", e, url)
+                    raise
                 # 远端主动断开（如 RemoteDisconnected）属于瞬时网络异常，按次数重试
                 last_error = e
                 res = None

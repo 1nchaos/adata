@@ -24,9 +24,9 @@
 ## 2. 环境与验证命令
 
 ```bash
-# 依赖：requests pandas beautifulsoup4 py_mini_racer（见 requirements.txt）
+# 依赖：requests pandas beautifulsoup4 mini-racer（Python 3.8+；3.6/3.7 用 py_mini_racer，见 requirements.txt）
 python -m venv .venv
-.venv/bin/pip install requests pandas beautifulsoup4 py_mini_racer mini-racer
+.venv/bin/pip install requests pandas beautifulsoup4 "mini-racer>=0.12.0"
 
 # 语法检查
 .venv/bin/python -m compileall -q adata

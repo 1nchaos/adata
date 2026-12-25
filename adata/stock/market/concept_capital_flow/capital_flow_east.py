@@ -14,7 +14,10 @@ import json
 
 import pandas as pd
 
+from adata._logger import get_logger
 from adata.common.utils import requests
+
+logger = get_logger(__name__)
 
 
 class CapitalFlowEast(object):
@@ -44,27 +47,32 @@ class CapitalFlowEast(object):
         # 分页循环
         curr_page = 1
         res_data = []
-        while curr_page < 50:
-            url = f"https://push2.eastmoney.com/api/qt/clist/get?cb=jQuery112309367957412610306_1735123926723&fid={fid}&po=1&pz=50&pn={curr_page}&np=1&fltt=2&invt=2&fs=m:90 t:3&fields={fields}"
-            res = requests.request(method='get', url=url, headers={})
-            text = res.text
-            text = text[text.index('(') + 1:-2]
-            data = json.loads(text)['data']
+        try:
+            while curr_page < 50:
+                url = f"https://push2.eastmoney.com/api/qt/clist/get?cb=jQuery112309367957412610306_1735123926723" \
+                      f"&fid={fid}&po=1&pz=50&pn={curr_page}&np=1&fltt=2&invt=2&fs=m:90 t:3&fields={fields}"
+                res = requests.request(method='get', url=url, headers={})
+                text = res.text
+                text = text[text.index('(') + 1:-2]
+                data = json.loads(text)['data']
 
-            # 2. 解析数据
-            if not data:
-                break
-            data = data['diff']
-            field_list = fields.split(',')
-            for item in data:
-                dt = {}
-                for i in range(len(self._FLOW_COLUMNS)):
-                    if item[field_list[i]] == '-':
-                        continue
-                    dt[self._FLOW_COLUMNS[i]] = item[field_list[i]]
-                if len(dt) == len(self._FLOW_COLUMNS):
-                    res_data.append(dt)
-            curr_page += 1
+                # 2. 解析数据
+                if not data:
+                    break
+                data = data['diff']
+                field_list = fields.split(',')
+                for item in data:
+                    dt = {}
+                    for i in range(len(self._FLOW_COLUMNS)):
+                        if item[field_list[i]] == '-':
+                            continue
+                        dt[self._FLOW_COLUMNS[i]] = item[field_list[i]]
+                    if len(dt) == len(self._FLOW_COLUMNS):
+                        res_data.append(dt)
+                curr_page += 1
+        except Exception as e:  # pylint: disable=broad-except
+            # 数据源限流/断开时返回带列空表，避免公开接口直接抛异常
+            logger.warning("东方财富概念资金流获取异常：%s", e)
         # 3. 数据etl
         df = pd.DataFrame(res_data, columns=self._FLOW_COLUMNS)
         df = df.astype({'change_pct': 'float64', 'main_net_inflow': 'float64', 'sm_net_inflow': 'float64',

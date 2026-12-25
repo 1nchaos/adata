@@ -211,7 +211,10 @@ class StockMarketBaiDu(StockMarketTemplate):
             return pd.DataFrame(data=[], columns=self._MARKET_BAR_COLUMNS)
 
         # 3.2. 正常解析数据
-        market_data_list = res_json['Result']['detailinfos']
+        # 非交易日等场景 Result 非空但没有 detailinfos，此时返回空表交由备用数据源降级
+        market_data_list = res_json['Result'].get('detailinfos')
+        if not market_data_list:
+            return pd.DataFrame(data=[], columns=self._MARKET_BAR_COLUMNS)
 
         # 4. 封装数据
         field = ['time', 'volume', 'price', 'type', 'bsFlag', 'formatTime']

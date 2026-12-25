@@ -153,8 +153,8 @@ class StockCode(object):
                 if _['LISTING_DATE']:
                     data.append({'stock_code': _['SECURITY_CODE'], 'short_name': _['SECURITY_NAME'],
                                  'exchange': exchange, 'list_date': _['LISTING_DATE']})
-            # 无数据时结束翻页，避免 data[-1] 越界
-            if not data:
+            # 无数据时结束翻页（需判断本页结果，否则前面的页有数据时会继续空转到 200 页），避免 data[-1] 越界
+            if not res_data:
                 break
             # if pd.to_datetime(data[-1]['list_date']) < pd.to_datetime('2023-10-01'):
             if pd.to_datetime(data[-1]['list_date']) < pd.to_datetime('2020-01-01'):
@@ -196,13 +196,13 @@ class StockCode(object):
         except Exception as e:  # pylint: disable=broad-except
             logger.warning("东方财富股票排名获取异常：%s", e)
         if len(data) == 0:
-            return pd.DataFrame()
+            return pd.DataFrame(data=[], columns=self.__CODE_COLUMNS)
         df = pd.DataFrame(data=data)
         df.columns = ['stock_code', 'short_name']
         # 数据etl
         df['exchange'] = df['stock_code'].apply(lambda x: get_exchange_by_stock_code(x))
         df['list_date'] = np.nan
-        df.reset_index(inplace=True)
+        df = df.reset_index(drop=True)
         return df[self.__CODE_COLUMNS]
 
     def market_rank_sina(self, wait_time=100):
@@ -228,13 +228,13 @@ class StockCode(object):
         except Exception as e:  # pylint: disable=broad-except
             logger.warning("新浪股票排名获取异常：%s", e)
         if len(data) == 0:
-            return pd.DataFrame()
+            return pd.DataFrame(data=[], columns=self.__CODE_COLUMNS)
         df = pd.DataFrame(data=data)
         df = df[['code', 'name']].rename(columns={'code': 'stock_code', 'name': 'short_name'})
         # 数据etl
         df['exchange'] = df['stock_code'].apply(lambda x: get_exchange_by_stock_code(x))
         df['list_date'] = np.nan
-        df.reset_index(inplace=True)
+        df = df.reset_index(drop=True)
         return df[self.__CODE_COLUMNS]
 
 

@@ -12,9 +12,12 @@ https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?cb=jQuery11230366
 """
 import pandas as pd
 
+from adata._logger import get_logger
 from adata.common.utils import requests
 from adata.common.utils.code_utils import get_east_market_id
 from adata.stock.market.capital_flow.stock_capital_flow_template import StockCapitalFlowTemplate
+
+logger = get_logger(__name__)
 
 
 class StockCapitalFlowEast(StockCapitalFlowTemplate):
@@ -30,8 +33,13 @@ class StockCapitalFlowEast(StockCapitalFlowTemplate):
         url = f"https://push2.eastmoney.com/api/qt/stock/fflow/kline/get?lmt=0&klt=1&fields1=f1,f2,f3,f7&" \
               f"fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65&" \
               f"secid={cid}.{stock_code}"
-        res = requests.request(method='get', url=url, headers={})
-        data = res.json()['data']
+        try:
+            res = requests.request(method='get', url=url, headers={})
+            data = res.json()['data']
+        except Exception as e:  # pylint: disable=broad-except
+            # 数据源限流/断开时返回带列空表，由门面层降级到备用数据源
+            logger.warning("东方财富分时资金流获取异常：%s", e)
+            return pd.DataFrame([], columns=self._FLOW_MIN_COLUMNS)
 
         # 2. 解析数据
         if not data:
@@ -61,8 +69,13 @@ class StockCapitalFlowEast(StockCapitalFlowTemplate):
               f"lmt=0&klt=101&fields1=f1,f2,f3,f7&" \
               f"fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&" \
               f"secid={cid}.{stock_code}"
-        res = requests.request(method='get', url=url, headers={})
-        data = res.json()['data']
+        try:
+            res = requests.request(method='get', url=url, headers={})
+            data = res.json()['data']
+        except Exception as e:  # pylint: disable=broad-except
+            # 数据源限流/断开时返回带列空表，由门面层降级到备用数据源
+            logger.warning("东方财富日度资金流获取异常：%s", e)
+            return pd.DataFrame([], columns=self._FLOW_COLUMNS)
 
         # 2. 解析数据
         if not data:

@@ -14,6 +14,7 @@ import datetime
 
 import pandas as pd
 
+from adata.common.exception.handler import handler_null
 from adata.common.headers import baidu_headers
 from adata.common.utils import requests
 from adata.common.utils.unit_conver import convert_to_yuan
@@ -22,6 +23,7 @@ from adata.stock.market.capital_flow.stock_capital_flow_template import StockCap
 
 class StockCapitalFlowBaidu(StockCapitalFlowTemplate):
 
+    @handler_null
     def get_capital_flow_min(self, stock_code: str = '000001'):
         """
         获取单个股票的今日分时资金流向
@@ -49,6 +51,7 @@ class StockCapitalFlowBaidu(StockCapitalFlowTemplate):
         df = pd.DataFrame(data, columns=self._FLOW_MIN_COLUMNS)
         return df
 
+    @handler_null
     def get_capital_flow(self, stock_code: str = '000001', start_date=None, end_date=None):
         """
         获取单个股票的资金流向-日度

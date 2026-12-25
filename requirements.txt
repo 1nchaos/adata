@@ -1,5 +1,7 @@
 requests>=2.16.0
 pandas>=0.22.0
 beautifulsoup4>=4.0.2
-py_mini_racer>=0.6.0
-mini-racer>=0.12.0
+# mini-racer 与 py-mini-racer 同装会写入同一个 py_mini_racer 包目录互相覆盖（macOS arm64 下旧包还会直接不可用），
+# 因此按 Python 版本互斥选择：3.8+ 用 mini-racer，3.6/3.7 只能沿用旧包。
+mini-racer>=0.12.0; python_version >= '3.8'
+py_mini_racer>=0.6.0; python_version < '3.8'

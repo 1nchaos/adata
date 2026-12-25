@@ -11,6 +11,7 @@
 import pandas as pd
 import numpy as np
 
+from adata.common.exception.handler import handler_null
 from adata.common.headers import baidu_headers
 from adata.common.utils import requests
 
@@ -23,6 +24,7 @@ class StockDividend(object):
     def __init__(self) -> None:
         super().__init__()
 
+    @handler_null
     def get_dividend(self, stock_code='000001'):
         """
         获取当个股票的分红信息
@@ -49,7 +51,7 @@ class StockDividend(object):
 
         # 2. 判断结果是否正确
         if len(res.text) < 1 or res.status_code != 200:
-            return pd.DataFrame()
+            return null_df
         res_json = res.json()
         if res_json['ResultCode'] != '0':
             return null_df
