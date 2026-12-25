@@ -26,6 +26,7 @@ from adata.common.exception.handler import handler_null
 from adata.common.headers import baidu_headers
 from adata.common.utils.code_utils import get_exchange_by_stock_code
 from adata.stock.cache import get_code_csv_path
+from adata.stock.info.cache import get_all_code_csv_path
 
 logger = get_logger(__name__)
 
@@ -52,13 +53,18 @@ class StockCode(object):
             res_df = self.__market_rank_east(wait_time)
         if res_df.empty or len(res_df) < 5000:
             res_df = self.market_rank_sina(wait_time)
-        if res_df.empty:
-            res_df = pd.read_csv(get_code_csv_path())
+        # 远程数据源全部失败或被限流只返回部分数据时，用随包分发的全量代码缓存兜底
+        if res_df.empty or len(res_df) < 5000:
+            local_df = pd.read_csv(get_all_code_csv_path())
+            if res_df.empty or len(local_df) > len(res_df):
+                logger.warning("远程股票代码数据源返回 %s 条，使用本地全量代码缓存 %s 条兜底",
+                               len(res_df), len(local_df))
+                res_df = local_df
         east = self.__new_sub_east(wait_time)
         if not east.empty:
             res_df = pd.concat([east, res_df], axis=0, ignore_index=True)
             res_df = res_df.drop_duplicates(subset=['stock_code'], keep='first')
-        res_df['stock_code'] = res_df['stock_code'].astype(str)
+        res_df['stock_code'] = res_df['stock_code'].astype(str).str.zfill(6)
         code['stock_code'] = code['stock_code'].astype(str).str.zfill(6)
         df = pd.merge(res_df, code, on='stock_code', how='left')
         df['list_date'] = df['list_date'].fillna(df['list_date2'])
@@ -82,6 +88,7 @@ class StockCode(object):
         data = []
 
         # 2. 一直翻页请求数据，股票目前数据5000,50页一共1w只,后续增加了可以再加
+        error_count = 0
         for page_no in range(49):
             api_url = f"{base_url}&pn={page_no * max_page_size}&rn={max_page_size}"
             try:
@@ -92,7 +99,12 @@ class StockCode(object):
                     return pd.DataFrame(data=[], columns=self.__CODE_COLUMNS)
                 res_json = res.json()
                 if res_json['ResultCode'] != '0':
+                    error_count += 1
+                    if error_count >= 3:
+                        logger.warning("百度股票排名接口连续异常，跳过该数据源")
+                        break
                     continue
+                error_count = 0
                 # 3. 解析数据
                 result = res_json['Result']['Result']
                 # 结果为空跳出循环
@@ -101,8 +113,11 @@ class StockCode(object):
                 code_list = result[0]['DisplayData']['resultData']['tplData']['result']['rank']
                 data.extend(code_list)
             except Exception as e:  # pylint: disable=broad-except
-                time.sleep(2)
+                error_count += 1
                 logger.warning("百度股票排名翻页异常：%s", e)
+                if error_count >= 3:
+                    break
+                time.sleep(2)
                 continue
         if not data:
             return pd.DataFrame(data=[], columns=self.__CODE_COLUMNS)

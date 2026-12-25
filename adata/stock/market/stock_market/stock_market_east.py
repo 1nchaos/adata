@@ -12,6 +12,7 @@ import pandas as pd
 
 from adata.common.exception.handler import handler_null
 from adata.common.utils import requests
+from adata.common.utils.code_utils import get_east_market_id
 from adata.common.utils.date_utils import get_cur_time
 from adata.stock.market.stock_market.stock_market_template import StockMarketTemplate
 
@@ -36,7 +37,7 @@ class StockMarketEast(StockMarketTemplate):
         :return: k线行情数据:"时间戳", "时间","开盘","收盘","成交量","最高","最低","成交额","涨跌额","涨跌幅","换手率","昨收"
         """
         # 1. 参数处理
-        se_cid = 1 if stock_code.startswith('6') else 0
+        se_cid = get_east_market_id(stock_code)
         start_date = start_date.replace('-', '') if start_date else '19900101'
         end_date = end_date.replace('-', '') if end_date else get_cur_time("%Y%m%d")
         k_type = f"10{k_type}" if int(k_type) < 5 else k_type
@@ -83,7 +84,7 @@ class StockMarketEast(StockMarketTemplate):
         :return: k线行情数据:"时间","价格","涨跌率","涨幅","均价","成交量", "成交额"
         """
         #  # 1. 参数处理
-        se_cid = 1 if stock_code.startswith('6') else 0
+        se_cid = get_east_market_id(stock_code)
         params = {
             "fields1": "f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13",
             "fields2": "f51,f52,f53,f54,f55,f56,f57,f58",

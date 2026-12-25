@@ -63,9 +63,14 @@ class ConceptMarketThs(BaseThs, ConceptMarketTemplate):
         # 3. 清洗数据
         result_df = result_df.round(2)
         result_df['close'] = result_df['close'].apply(lambda x: format(x, '.2f'))
-        result_df.replace('--', None, inplace=True)
-        result_df.replace('', None, inplace=True)
-        result_df.replace(np.nan, None, inplace=True)
+        result_df = result_df.replace('--', None)
+        result_df = result_df.replace('', None)
+        result_df = result_df.replace(np.nan, None)
+        # 同花顺偶尔在末尾追加一条未开市/无效占位数据（开高低、成交额均为空且成交量为 0），直接过滤
+        invalid_mask = result_df[['open', 'high', 'low', 'amount']].isna().all(axis=1) & \
+            (pd.to_numeric(result_df['volume'], errors='coerce').fillna(0) == 0)
+        if invalid_mask.any():
+            result_df = result_df[~invalid_mask].reset_index(drop=True)
         return result_df[self._MARKET_COLUMNS]
 
     def get_market_concept_min_ths(self, index_code='886041'):

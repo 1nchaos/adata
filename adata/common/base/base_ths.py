@@ -11,7 +11,8 @@ import re
 import time
 
 from bs4 import BeautifulSoup
-from py_mini_racer import py_mini_racer
+# py-mini-racer 0.6.0 与 mini-racer 均通过顶层导出 MiniRacer，统一使用新调用方式避免旧版弃用警告
+from py_mini_racer import MiniRacer
 
 from adata.common import requests
 from adata.common.exception.exception_msg import THS_IP_LIMIT_RES
@@ -88,7 +89,7 @@ class BaseThs(object):
         """
         wencai_hexin
         """
-        js_code = py_mini_racer.MiniRacer()
+        js_code = MiniRacer()
         js_content = get_file_content_ths(file_path=js_path)
         js_content = 'var TOKEN_SERVER_TIME=' + str(self.get_wencai_server_time()) + ";\n" + js_content
         js_code.eval(js_content)

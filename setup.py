@@ -37,6 +37,15 @@ def setup_package():
         author_email=about["__author_email__"],
         license=about["__license__"],
         packages=find_packages(exclude=("tests", "docs")),
+        # 显式声明随包分发资源，避免只靠 MANIFEST/VCS 插件导致 wheel 漏打 csv/js
+        package_data={
+            "adata": [
+                "common/js/*.js",
+                "stock/cache/*.csv",
+                "stock/cache/calendar/*.csv",
+                "stock/info/cache/*.csv",
+            ]
+        },
         install_requires=requires,
         include_package_data=True,
         classifiers=[

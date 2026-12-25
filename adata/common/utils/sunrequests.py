@@ -77,10 +77,20 @@ class SunRequests(object):
         proxies = self.__get_proxies(proxies)
         # 2. 请求数据结果
         res = None
+        last_error = None
         for i in range(times):
             if wait_time:
                 time.sleep(wait_time / 1000)
-            res = requests.request(method=method, url=url, proxies=proxies, timeout=timeout, **kwargs)
+            try:
+                res = requests.request(method=method, url=url, proxies=proxies, timeout=timeout, **kwargs)
+            except requests.exceptions.RequestException as e:
+                # 远端主动断开（如 RemoteDisconnected）属于瞬时网络异常，按次数重试
+                last_error = e
+                res = None
+                logger.warning("请求网络异常，第 %s/%s 次，error=%s，url=%s", i + 1, times, e, url)
+                if i < times - 1:
+                    time.sleep(retry_wait_time / 1000)
+                continue
             if res.status_code in (200, 404):
                 return res
             # 4xx（429 限流除外）属确定性错误，重试不会改变结果，直接返回避免无意义等待
@@ -90,6 +100,8 @@ class SunRequests(object):
             logger.warning("请求异常，第 %s/%s 次，status_code=%s，url=%s", i + 1, times, res.status_code, url)
             if i < times - 1:
                 time.sleep(retry_wait_time / 1000)
+        if res is None and last_error is not None:
+            raise last_error
         return res
 
     def __get_proxies(self, proxies):

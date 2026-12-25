@@ -25,7 +25,11 @@ class TradeCalendarTest(unittest.TestCase):
                     self.assertIn(col, df.columns, f"缺少必要的列: {col}")
                 
                 # 验证数据类型
-                self.assertEqual(df["trade_date"].dtype, "object", f"trade_date 类型错误: {df['trade_date'].dtype}, year={year}")
+                # trade_date 只需是字符串类型：pandas 0.x~2.x 为 object，pandas 3.x 默认为 StringDtype
+                self.assertTrue(
+                    pd.api.types.is_string_dtype(df["trade_date"].dtype),
+                    f"trade_date 类型错误: {df['trade_date'].dtype}, year={year}",
+                )
                 self.assertEqual(df["trade_status"].dtype, "int64", f"trade_status 类型错误: {df['trade_status'].dtype}, year={year}")
                 self.assertEqual(df["day_week"].dtype, "int64", f"day_week 类型错误: {df['day_week'].dtype}, year={year}")
 
