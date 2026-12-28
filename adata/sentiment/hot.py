@@ -48,7 +48,7 @@ class Hot(AList):  # 参考 pylint 改完之后实际上这个 Hot 和 AList 没
             "ut": "f057cbcbce2a86e2866ab8877db1d059",
             "fltt": "2",
             "invt": "2",
-            "fields": "f14,f3,f12,f2",
+            "fields": "f14,f3,f12,f2,f4",
             "secids": ",".join(df["mark"]) + ",?v=08926209912590994",
         }
         url = "https://push2.eastmoney.com/api/qt/ulist.np/get"
@@ -59,13 +59,22 @@ class Hot(AList):  # 参考 pylint 改完之后实际上这个 Hot 和 AList 没
         rename = {
             "f2": "price",
             "f3": "change_pct",
+            "f4": "change",
             "f12": "stock_code",
             "f14": "short_name",
         }
         rank_df = pd.DataFrame(data).rename(columns=rename)
         rank_df["change_pct"] = pd.to_numeric(rank_df["change_pct"], errors="coerce")
         rank_df["price"] = pd.to_numeric(rank_df["price"], errors="coerce")
-        rank_df["change"] = rank_df["price"] * rank_df["change_pct"] / 100
+        # 涨跌幅以昨收为基准，直接用 现价 * 涨跌幅 会高估涨幅、低估跌幅；优先使用东财返回的涨跌额 f4
+        if "change" in rank_df.columns:
+            change = pd.to_numeric(rank_df["change"], errors="coerce")
+        else:
+            change = pd.Series(float("nan"), index=rank_df.index, dtype="float64")
+        # f4 缺失（停牌等返回 "-"）时，由 现价 和 涨跌幅 反推：涨跌额 = 现价 * 涨跌幅 / (100 + 涨跌幅)
+        denominator = 100 + rank_df["change_pct"]
+        fallback = (rank_df["price"] * rank_df["change_pct"] / denominator.where(denominator != 0)).round(2)
+        rank_df["change"] = change.fillna(fallback).astype("float64")
         rank_df["rank"] = range(1, len(rank_df) + 1)
         return rank_df[["rank", "stock_code", "short_name", "price", "change", "change_pct"]]
 
