@@ -286,6 +286,8 @@ print(res_df)
 | ----------------------------------------- | ------------------------------------------------- | --------------------------------------------- | -------- | --------------------------------------- | ------------------------------------------- |
 | [yxm0513](https://github.com/yxm0513)     | [hanxuanliang](https://github.com/hanxuanliang)   | [akihara-sam](https://github.com/akihara-sam) | Andy     | [baei2048](https://github.com/baei2048) | [zpsakura](https://github.com/zpsakura)     |
 | [Lorry1123](https://github.com/Lorry1123) | 多维人格                                          | xmoney                                        |          |                                         |                                             |
+| [Bowenwin](https://github.com/Bowenwin)   | [TinkerJueBerg](https://github.com/TinkerJueBerg) | [MegaWall3](https://github.com/MegaWall3)     | [Secondfish90](https://github.com/Secondfish90) | [chengzuopeng](https://github.com/chengzuopeng) | [dominicx](https://github.com/dominicx) |
+| [fenggeHu](https://github.com/fenggeHu)   | [itdragons](https://github.com/itdragons)         | [itwenjian](https://github.com/itwenjian)     | [komomoo](https://github.com/komomoo) | [soyum2222](https://github.com/soyum2222) | [top2189](https://github.com/top2189) |
 
 ----------------------------------------------------------------------
 

@@ -134,6 +134,17 @@ return df
 4. 参数命名与同类方法对齐：`stock_code`、`code_list`、`start_date`、`end_date`、`k_type`、`adjust_type`。
 5. 改完跑一遍 `import adata` 与该方法对应的 `__main__` 自测块。
 
+### 5.2 合并 Pull Request 检查清单（强制）
+
+合并任何 PR 前必须完成以下步骤，缺一不可：
+
+1. 拉取 PR 分支并本地验证（`compileall`、PR 新增用例、相关离线用例、全模块导入），有问题先让作者修改，不要直接合并。
+2. **特别鸣谢名单强制更新**：PR 作者必须加入 `README.md` 末尾「特别鸣谢」表格，格式 `[GitHub 用户名](https://github.com/用户名)`，按用户名去重；项目作者 `1nchaos` 本人除外。
+   - 口径是"所有提过 PR 的用户"：无论 PR 最终是否合并（已合并、已关闭、被拒绝都要算），只要提过 PR 就要列入。
+   - 名单以 GitHub API `repos/1nchaos/adata/pulls?state=all` 为准核对，不要只从合并记录里查，避免漏掉已关闭/未合并 PR 的作者。
+   - 同一批 PR 中可以合并一次统一补充 README。
+3. 合并后在 `main` 上使用 merge commit（保持"Merge pull request #N ..."格式），并按第 11 节同步 `dev`，推送两个分支。
+
 ## 6. 编码风格
 
 ### 6.1 文件头（所有 `.py` 文件必须包含）
@@ -285,6 +296,7 @@ if __name__ == '__main__':
 7. 不要未经要求新增第三方依赖；确有需要时同步 `requirements.txt` 与 `setup.py`。
 8. 不要为了让 lint/测试通过而放宽 `pylintrc`、删除用例或修改断言。
 9. 不要往 `adata/stock/cache/` 塞临时抓取文件；该目录只放 `code.csv` 与 `calendar/*.csv` 这类随包分发的正式资源。
+10. 不要漏掉「特别鸣谢」更新：合并 PR 前必须把 PR 作者加入 `README.md` 特别鸣谢名单，已关闭/未合并 PR 的作者同样要列入（见 5.2）。
 
 ## 13. 已知陷阱
 
